@@ -1,110 +1,66 @@
-/**
- * sync-icons.js
- * 使用 Node.js 将 icons/ 目录下的所有图标转为 Base64 Data URI，并自动写入 scripts/mihomo-clash-party.js
- */
+// Python 不可用时的等价入口；两个入口共用 icons/mapping.json。
+const fs = require('node:fs');
+const path = require('node:path');
 
-const fs = require('fs');
-const path = require('path');
+const ICONS = path.join(__dirname, 'icons');
+const STANDARD = path.join(__dirname, 'scripts', 'mihomo-clash-party.js');
+const PRESERVE = path.join(__dirname, 'scripts', 'mihomo-clash-party-preserve-dns.js');
+const ICON_START = '  // ===== 策略组图标（Base64 离线内联）=====';
+const ICON_END = '  // ===== 策略组图标生成结束 =====';
+const DNS_START = '  // ===== 标准版 DNS 开始 =====';
+const DNS_END = '  // ===== 标准版 DNS 结束 =====';
+const HEADER = '// DNS 保留版：自动生成，请修改 mihomo-clash-party.js 后重新同步。';
 
-const ROOT_DIR = path.resolve(__dirname);
-const ICONS_DIR = path.join(ROOT_DIR, 'icons');
-const JS_PATH = path.join(ROOT_DIR, 'scripts', 'mihomo-clash-party.js');
-
-const ICON_MAPPING = {
-  "Proxy": "Proxy.png",
-  "机场入口": "Airport-Entry.png",
-  "AI": "AI.png",
-
-  "OpenAI": "OpenAI.png",
-  "Claude": "Claude.png",
-  "Gemini": "Gemini.png",
-
-  "Google Drive": "Google-Drive.png",
-  "YouTube": "YouTube.png",
-  "Google": "Google.png",
-
-  "GitHub": "GitHub.png",
-  "Telegram": "Telegram.png",
-  "Twitter": "Twitter.png",
-  "Discord": "Discord.png",
-  "Instagram": "Instagram.png",
-  "Pinterest": "Pinterest.png",
-  "TikTok": "TikTok.png",
-
-  "Netflix": "Netflix.png",
-  "Spotify": "Spotify.png",
-
-  "Microsoft": "Microsoft.png",
-  "Apple": "Apple.png",
-  "Bilibili": "Bilibili.png",
-  "国内网站": "China.png",
-  "国际": "International.png",
-  "GLOBAL": "GLOBAL.png",
-
-  "香港": "Hong-Kong.png",
-  "美国": "United-States.png",
-  "日本": "Japan.png",
-  "新加坡": "Singapore.png",
-  "台湾": "Taiwan.png",
-  "其它地区": "Other-Regions.png",
-
-  "兜底策略": "Fallback.png"
-};
-
-function main() {
-  if (!fs.existsSync(ICONS_DIR)) {
-    console.error(`[错误] 找不到图标目录: ${ICONS_DIR}`);
-    process.exit(1);
+function replaceBlock(source, start, end, replacement) {
+  const left = source.indexOf(start);
+  const right = source.indexOf(end);
+  if (left < 0 || right <= left || left !== source.lastIndexOf(start) || right !== source.lastIndexOf(end)) {
+    throw new Error(`区块标记缺失、重复或顺序错误：${start.trim()}`);
   }
-  if (!fs.existsSync(JS_PATH)) {
-    console.error(`[错误] 找不到脚本文件: ${JS_PATH}`);
-    process.exit(1);
-  }
-
-  console.log('[1/3] 开始读取 icons/ 目录并生成 Base64 内联数据...');
-
-  const lines = [
-    '  // ===== 策略组图标 (由 sync-icons.py 自动生成，Base64 纯离线内联) =====',
-    '  // 优点：100% 离线可用，零 CDN 缓存延迟，彻底杜绝外链失效。',
-    '  var groupIcons = {'
-  ];
-
-  const entries = Object.entries(ICON_MAPPING);
-  entries.forEach(([groupName, fileName], index) => {
-    const filePath = path.join(ICONS_DIR, fileName);
-    if (!fs.existsSync(filePath)) {
-      console.warn(`  [警告] 缺少图标文件 ${fileName} (策略组: ${groupName})`);
-      return;
-    }
-
-    const fileBuf = fs.readFileSync(filePath);
-    const dataUri = `data:image/png;base64,${fileBuf.toString('base64')}`;
-    const comma = index < entries.length - 1 ? ',' : '';
-    lines.push(`    "${groupName}": "${dataUri}"${comma}`);
-    console.log(`  [OK] ${groupName.padEnd(10, ' ')} -> ${fileName} (${dataUri.length} 字符)`);
-  });
-
-  lines.push('  };');
-  lines.push('  // ===== 策略组图标生成结束 =====');
-  const newIconsBlock = lines.join('\n');
-
-  console.log('[2/3] 正在更新 scripts/mihomo-clash-party.js...');
-
-  let content = fs.readFileSync(JS_PATH, 'utf8');
-  const patternNew = /  \/\/ ===== 策略组图标 \(由 sync-icons\.py 自动生成[\s\S]*?  \/\/ ===== 策略组图标生成结束 =====/;
-  const patternOld = /  \/\/ ===== 策略组图标 =====[\s\S]*?(?=  for \(var gi = 0; gi < proxyGroups\.length; gi\+\+\) \{)/;
-
-  if (patternNew.test(content)) {
-    content = content.replace(patternNew, newIconsBlock);
-  } else if (patternOld.test(content)) {
-    content = content.replace(patternOld, newIconsBlock + '\n\n');
-  } else {
-    console.error('[错误] 无法在 scripts/mihomo-clash-party.js 中定位到 groupIcons 区域！');
-    process.exit(1);
-  }
-
-  fs.writeFileSync(JS_PATH, content, 'utf8');
-  console.log(`[3/3] 同步完成！已成功将 ${entries.length} 个策略组图标内嵌到 ${path.basename(JS_PATH)}。\n`);
+  return source.slice(0, left) + replacement + source.slice(right + end.length);
 }
 
-main();
+function readIcons() {
+  const mapping = JSON.parse(fs.readFileSync(path.join(ICONS, 'mapping.json'), 'utf8'));
+  if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping) || !Object.keys(mapping).length) {
+    throw new Error('icons/mapping.json 应为非空的分组到 PNG 文件名映射');
+  }
+  const icons = Object.create(null);
+  for (const [name, filename] of Object.entries(mapping)) {
+    if (!name || typeof filename !== 'string' || !filename.endsWith('.png') || /[\\/:]/.test(filename)) {
+      throw new Error(`无效的图标映射：${name}`);
+    }
+    const data = fs.readFileSync(path.join(ICONS, filename));
+    if (!data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) {
+      throw new Error(`文件不是 PNG：${filename}`);
+    }
+    icons[name] = 'data:image/png;base64,' + data.toString('base64');
+    console.log(`[OK] ${name} -> ${filename}`);
+  }
+  return icons;
+}
+
+function main() {
+  const source = fs.readFileSync(STANDARD, 'utf8');
+  const nl = source.includes('\r\n') ? '\r\n' : '\n';
+  const icons = readIcons();
+  const obj = JSON.stringify(icons, null, 2).replace(/\n/g, nl + '  ');
+  const block = [ICON_START, '  var groupIcons = ' + obj + ';', ICON_END].join(nl);
+  const standard = replaceBlock(source, ICON_START, ICON_END, block);
+  const preserve = HEADER + nl + replaceBlock(standard, DNS_START, DNS_END, '  // 沿用输入的 DNS；未传入时不新增。');
+
+  // 所有输入、两段标记及目标文件检查通过后再写入，避免覆盖同名手写脚本。
+  if (fs.existsSync(PRESERVE) && !fs.readFileSync(PRESERVE, 'utf8').startsWith(HEADER)) {
+    throw new Error(`${path.basename(PRESERVE)} 不是生成文件，请先备份并移开`);
+  }
+  if (source !== standard) fs.writeFileSync(STANDARD, standard, 'utf8');
+  fs.writeFileSync(PRESERVE, preserve, 'utf8');
+  console.log(`[完成] ${Object.keys(icons).length} 个图标，已同步 ${path.basename(STANDARD)} 和 ${path.basename(PRESERVE)}`);
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(`[错误] ${error.message}`);
+  process.exitCode = 1;
+}

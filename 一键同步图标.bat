@@ -1,9 +1,11 @@
 @echo off
+setlocal
 chcp 936 >nul
-title Mihomo 图标一键同步工具
+cd /d "%~dp0" || exit /b 1
+title Mihomo 双版本与图标同步工具
 
 echo =======================================================
-echo          Mihomo 图标一键同步工具 (Base64 离线内联)
+echo          Mihomo 双版本与图标同步工具 (Base64 离线内联)
 echo =======================================================
 echo.
 
@@ -36,20 +38,15 @@ if exist "D:\Software\01_Tools\NodeJS\node.exe" (
 )
 
 echo [错误] 未能在系统中找到 Python 或 Node.js 环境！
-goto end
+pause
+exit /b 1
 
 :check
-if %ERRORLEVEL% equ 0 (
-    echo =======================================================
-    echo [成功] 图标已成功内嵌到 scripts/mihomo-clash-party.js！
-    echo 接下来您只需要执行 git commit 和 git push 即可推送到 GitHub。
-    echo =======================================================
+set "result=%ERRORLEVEL%"
+if "%result%"=="0" (
+    echo [成功] 已同步标准版和 DNS 保留版，请运行一键检查配置.bat。
 ) else (
-    echo =======================================================
-    echo [失败] 同步过程中发生错误。
-    echo =======================================================
+    echo [失败] 同步未完成，请检查上面的错误信息。
 )
-
-:end
-echo.
 pause
+exit /b %result%
