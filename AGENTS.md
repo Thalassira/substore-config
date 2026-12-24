@@ -22,7 +22,7 @@
 | Python 同步入口 | `sync-icons.py` | 更新标准版内嵌图标，生成 DNS 保留版 |
 | Node 同步入口 | `sync-icons.js` | Python 不可用时的等价同步入口 |
 | Windows 同步入口 | `一键同步图标.bat` | 优先调用 Python，找不到 Python 时回退到 Node.js |
-| 双版本检查 | `test-preserve-dns.cjs`、`一键检查配置.bat` | 模拟节点验证 DNS 差异、其余输出一致性、分流与图标 |
+| 双版本检查 | `test-preserve-dns.cjs`、`一键检查配置.bat` | 模拟节点验证 DNS 差异、其余输出一致性、分流与图标；一键入口使用 `check-report.cjs` 输出中文报告 |
 
 ### 常见任务入口
 
@@ -63,7 +63,7 @@
 | 修改类型 | 优先验证入口 | 备注 |
 |---|---|---|
 | 纯文档 | 静态核对路径、命令和远程脚本地址 | 项目没有文档检查器 |
-| 标准版、图标或映射 | 运行一个同步入口，再运行 `node --test test-preserve-dns.cjs` | 确认所有目标映射显示 `[OK]`，且双版本检查通过 |
+| 标准版、图标或映射 | 运行一个同步入口，再运行 `node --test test-preserve-dns.cjs` | 确认命令行逐项显示 `[OK]` 或一键入口报告全部同步完成，且双版本检查通过 |
 | Quantumult X 分组或分流 | `python check_quantumult.py`，随后在 Quantumult X 中加载并检查请求记录 | 静态检查不验证实际节点、远程规则内容或客户端匹配行为 |
 | 分组或分流逻辑 | 先做双版本检查，再用 Sub-Store 生成配置并在 Mihomo / Clash Party 中加载 | 检查实际节点、策略组和请求分流 |
 
